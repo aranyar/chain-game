@@ -8,11 +8,28 @@ const SEGMENT_ANGLE = Math.PI * 2 / ITEMS;
 let segments = undefined
 
 function fn(num) {
+	if (num instanceof Fraction) {
+		return num.toFraction()
+	}
+	if ((num instanceof String || typeof num == "string") && num.indexOf("/") > -1) {
+		return num
+	}
 	return new Number(num).toLocaleString("ru-RU")
+}
+
+function numToString(num) {
+	if (num instanceof Fraction) {
+		return num.toFraction()
+	}
+	return num.toString()
 }
 
 function getRandomInt(min, max) {
 	return Math.floor(Math.random() * (max - min + 1)) + min
+}
+
+function getRandomFraction() {
+    return new Fraction(getRandomInt(1, 7), getRandomInt(1, 10));
 }
 
 function getRandomReal() {
@@ -43,17 +60,17 @@ function isInt(x) {
 
 function setExpr(acc, sign, b, result) {
 	localStorage["sign"] = sign
-	localStorage["b"] = b
+	localStorage["b"] = numToString(b)
 	if (sign == '*')
 		sign = (localStorage["level"] <= 4 ? '×' : '·') 
 	else if (sign == '/')
 		sign = ':'
 	right = fn(b)
-	if (b < 0)
+	if (b < 0 || (b instanceof Fraction && b.s < 0))
 		right = `(${right})`
 	localStorage["exprRight"] = `${sign} ${right}`
 	localStorage["exprStr"] = `${fn(acc)} ${sign} ${fn(b)} = `
-	localStorage["result"] = result
+	localStorage["result"] = numToString(result)
 }
 
 function genRealExpr(acc) {
@@ -96,6 +113,61 @@ function genRealExpr(acc) {
 		if (sign == '+' && b < 0) {
 			sign = '-'
 			b *= -1
+		}
+		setExpr(acc, sign, b, result)
+		break;
+	}
+}
+
+function genFractionExpr(acc) {
+	let signs = Array.from('*+/')
+
+	let sel = signs.map(() => [])
+	let accFraction = new Fraction(acc)
+	let MAX_N = 8
+	let MAX_D = 9
+	for (let [idx, sign] of signs.entries()) {
+		for (let n = -MAX_N; n <= MAX_N; n++) {
+			for (let d = 1; d <= MAX_D; d++) {
+				let f = new Fraction(n, d)
+				let result = undefined;
+				if (sign == "*") {
+					result = accFraction.mul(f)
+				} else if (sign == "+") {
+					result = accFraction.add(f)
+				} else if (sign == "/") {
+					if (n == 0)
+						continue
+					result = accFraction.div(f)
+				}
+				if (-8 <= result.n && result.n <= 8 && -20 <= result.d && result.d <= 20) {
+					sel[idx].push([f, result])
+				}
+			}
+		}
+	}
+
+	while (true) {
+		let signIdx = getRandomInt(0, 3)
+		if (signIdx == 3) {
+			signIdx = 1;
+		}
+		let sign = signs[signIdx]
+		if (sel[signIdx].length == 0) {
+			continue
+		}
+		let [b, result] = sel[signIdx][getRandomInt(0, sel[signIdx].length - 1)]
+		// if (Math.abs(b) == 1 && (sign == '*' || sign == '/')) {
+		// 	if (localStorage["lastStupid"] < 6) {
+		// 		continue
+		// 	}
+		// 	localStorage["lastStupid"] = 0
+		// } else {
+		// 	localStorage["lastStupid"]++
+		// }
+		if (sign == '+' && b.s < 0) {
+			sign = '-'
+			b = b.mul(-1)
 		}
 		setExpr(acc, sign, b, result)
 		break;
@@ -185,6 +257,8 @@ function updateExpr() {
 	let acc = localStorage["acc"]
 	if (localStorage["level"] == "6") {
 		genRealExpr(acc)
+	} else if (localStorage["level"] == 5) {
+		genFractionExpr(acc)
 	} else {
 		genIntExpr(acc)
 	}
@@ -232,10 +306,16 @@ function priority(sign) {
 
 function check() {
 	let answer = segments[0].children[0].value
-	answer = Number(answer.replace(',', '.').replace(' ', ''))
-	if (Number.isNaN(answer)) {
-		segments[0].children[0].value = ""
-		return
+	answer = answer.replace(',', '.').replace(' ', '')
+	if (localStorage["level"] == 5) {
+		answer = new Fraction(answer).toFraction()
+		console.log(answer)
+	} else {
+		answer = Number(answer)
+		if (Number.isNaN(answer)) {
+			segments[0].children[0].value = ""
+			return
+		}
 	}
 	let result = localStorage["result"]
 	let hitCount = localStorage["hitCount"]
@@ -325,13 +405,24 @@ function resetWheel() {
 	segments[0].children[0].focus()
 }
 
+function getRandom(level) {
+	switch(level) {
+		case "5":
+			return getRandomFraction().toFraction()
+		case "6":
+			return getRandomReal()
+		default:
+			return getRandomInt(1, 9)
+	}
+}
+
 function resetGame() {
 	resetWheel()
 	const wheel = document.querySelector(".wheel .wheel-inner")
 	wheel.style.transform = `rotateX(${SEGMENT_ANGLE * 2}rad)`
 	localStorage["level"] = localStorage["level"] ?? "3"
 	localStorage["prevAcc"] = ""
-	localStorage["acc"] = localStorage["level"] == "6" ? getRandomReal() : getRandomInt(1, 9)
+	localStorage["acc"] = getRandom(localStorage["level"])
 	localStorage["longExpr"] = ""
 	localStorage["displayedLongExpr"] = ""
 	localStorage["lastSign"] = ""
