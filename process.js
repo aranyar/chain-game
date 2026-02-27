@@ -24,6 +24,49 @@ function numToString(num) {
 	return num.toString()
 }
 
+function toMathML(num, sign) {
+	if (typeof num == "string" && num.indexOf("/") > -1) {
+		num = new Fraction(num)
+	}
+	if (sign == '-') {
+		sign = "&minus;"
+	}
+	let left = "", right = ""
+	if (num instanceof Fraction) {
+		if (num.s < 0 && sign) {
+			left = "<mo>(</mo><mo>&minus;</mo>"
+			right = ")"
+		} else if (num.s < 0) {
+			left = "<mo>&minus;</mo>"
+		}
+		if (num.d != 1)
+			return `<math display="block">
+					<mrow>
+					    <mo>${sign}</mo>${left}
+						<mfrac>
+						  <mn>${num.n}</mn>
+						  <mn>${num.d}</mn>
+						</mfrac>
+						<mo>${right}</mo>
+					</mrow>
+					</math>`
+		else
+			num = valueOf(num)
+	}
+	if (num < 0 && sign) {
+		left = "<mo>(</mo><mo>&minus;</mo>"
+		right = ")"
+		num = -num;
+	}
+	return `<math display="block">
+				<mrow>
+				  <mo>${sign}</mo>${left}
+				  <mn>${num}</mn>
+				  <mo>${right}</mo>
+				</mrow>
+				</math>`
+}
+
 function getRandomInt(min, max) {
 	return Math.floor(Math.random() * (max - min + 1)) + min
 }
@@ -66,9 +109,10 @@ function setExpr(acc, sign, b, result) {
 	else if (sign == '/')
 		sign = ':'
 	right = fn(b)
-	if (b < 0 || (b instanceof Fraction && b.s < 0))
-		right = `(${right})`
-	localStorage["exprRight"] = `${sign} ${right}`
+	// if (b < 0 || (b instanceof Fraction && b.s < 0))
+	// 	right = `(${right})`
+	localStorage["sign"] = sign
+	localStorage["exprRight"] = `${right}`
 	localStorage["exprStr"] = `${fn(acc)} ${sign} ${fn(b)} = `
 	localStorage["result"] = numToString(result)
 }
@@ -222,7 +266,6 @@ function getBest() {
 	try {
 		return JSON.parse(localStorage["bestScore"])[localStorage["level"]] ?? 0
 	} catch (e) {
-		console.log("get " + e)
 		localStorage["bestScore"] = JSON.stringify({})
 		return 0
 	}
@@ -241,7 +284,7 @@ function setBest(score) {
 
 function rotateSegments() {
 	segments.unshift(segments.pop())
-	segments[10].children[0].value = ""
+	segments[10].innerHTML = ""
 }
 
 function removeBlinking(elem) {
@@ -264,15 +307,18 @@ function updateExpr() {
 	}
 	// segments[0].classList.remove("blinking")
 	removeBlinking(segments[0])
+	segments[0].innerHTML = toMathML(acc, "")
 	// segments[0].style.opacity = "1"
-	segments[0].children[0].disabled = true
-	segments[0].children[0].type = "text"
+	// segments[0].children[0].disabled = true
+	// segments[0].children[0].type = "text"
 	rotateSegments()
-	segments[0].children[0].value = localStorage["exprRight"]
+	segments[0].innerHTML = toMathML(localStorage["exprRight"], localStorage["sign"])
 	rotateSegments()
+	var newInput = document.createElement("input")
+	newInput.inputMode = "text"
 	segments[0].classList.add("blinking")
-	segments[0].children[0].disabled = false
-	segments[0].children[0].focus()
+	segments[0].appendChild(newInput)
+	window.setTimeout(() => { segments[0].children[0].focus(); }, 50)
 }
 
 function setResult(res) {
@@ -308,8 +354,12 @@ function check() {
 	let answer = segments[0].children[0].value
 	answer = answer.replace(',', '.').replace(' ', '')
 	if (localStorage["level"] == 5) {
-		answer = new Fraction(answer).toFraction()
-		console.log(answer)
+		try {
+			answer = new Fraction(answer).toFraction()
+		} catch {
+			segments[0].children[0].value = ""
+			return
+		}
 	} else {
 		answer = Number(answer)
 		if (Number.isNaN(answer)) {
@@ -391,18 +441,17 @@ function resetWheel() {
 		let transform = `rotateX(${ SEGMENT_ANGLE * (i - 1) }rad) translateZ(${ radius }px)`
 		segment.style.height = `${height}px`	
 		segment.style.transform = transform
-		segment.children[0].value = ""
-		segment.classList.remove("blinking")
-		segment.children[0].disabled = true
+		// segment.classList.remove("blinking")
+		segment.innerHTML = ""
 		segment.addEventListener("keyup", (event) => {
 			if (event.key == 'Enter' && segment == segments[0])
 				check()
 		})
-		segment.children[0].type = "text"
+		// segment.children[0].type = "text"
 	})
-	segments[0].classList.add("blinking")
-	segments[0].children[0].disabled = false
-	segments[0].children[0].focus()
+	// segments[0].classList.add("blinking")
+	// segments[0].children[0].disabled = false
+	// segments[0].children[0].focus()
 }
 
 function getRandom(level) {
@@ -430,19 +479,19 @@ function resetGame() {
 	localStorage["hitCount"] = HIT_COUNT
 	localStorage["lastStupid"] = 0
 	localStorage["simpleCount"] = 0
-	segments[0].children[0].value = fn(localStorage["acc"])
+	// segments[0].children[0].value = fn(localStorage["acc"])
 	updateExpr()
 }
 
 function loadWheel() {
 	let values = JSON.parse(localStorage["segments"])
 	for (let i = 0; i < segments.length; i++) {
-		segments[i].children[0].value = values[i]
+		segments[i].innerHTML = values[i]
 	}
 }
 
 function saveWheel() {
-	localStorage["segments"] = JSON.stringify(segments.map((s) => s.children[0].value))
+	localStorage["segments"] = JSON.stringify(segments.map((s) => s.innerHTML))
 }
 
 function redraw() {
@@ -456,6 +505,7 @@ function redraw() {
 	// document.getElementById("expr-left").textContent = localStorage["acc"]
 	// document.getElementById("expr-right").textContent = localStorage["exprRight"]
 	setResult(localStorage["checkResult"])
+	segments[0].innerHTML = `<input type="text" inputmode="text" pattern="-?[0-9]+([.,][0-9]+)?">`
 }
 
 function setup() {
@@ -477,6 +527,9 @@ function setup() {
 	document.querySelectorAll("input[name='level']").forEach((input) => {
 		input.onclick = (event) => {
 			setLevel(event.target.id, event.target.parentElement.innerText)
+		}
+		if (input.id == localStorage["level"]) {
+			input.checked = true
 		}
 	})
 
