@@ -5,6 +5,21 @@ const HIT_COUNT = 3
 const ITEMS = 24
 const SEGMENT_ANGLE = Math.PI * 2 / ITEMS;
 
+const configs = {
+	2: {
+		max_value: 20,
+		max_mult: [3, 9],
+	},
+	3: {
+		max_value: 99,
+		max_mult: [9, 11],
+	},
+	4: {
+		max_value: 99,
+		max_mult: [10, 99]
+	}
+}
+
 let segments = undefined
 
 function fn(num) {
@@ -218,8 +233,28 @@ function genFractionExpr(acc) {
 	}
 }
 
+function isValidExpr(acc, b, result, sign, level) {
+	let conf = configs[level]
+	if (result > conf.max_value) {
+		return false
+	}
+	if (sign == '*') {
+		let m1 = Math.min(acc, b)
+		let m2 = Math.max(acc, b)
+		if (m1 > conf.max_mult[0] || m2 > conf.max_mult[1]) {
+			return false
+		}
+	}
+	if (sign == '/') {
+		if (b > conf.max_mult[0] || result > conf.max_mult[1]) {
+			return false
+		}
+	}
+	return true
+}
+
 function genIntExpr(acc) {
-	let probDecrease = localStorage["simpleCount"] >= 2 ? 0 : undefined
+	let probDecrease = localStorage.simpleCount >= 2 ? 0 : undefined
 	let sign = randomSign(acc, probDecrease)
 	for (let i = 0; ; i++) {
 		if (i > 100) {
@@ -235,27 +270,27 @@ function genIntExpr(acc) {
 				lowerBound = 5
 		}
 		let b = getRandomInt(lowerBound, 9)
-		localStorage["sign"] = sign
-		localStorage["b"] = b
+		localStorage.sign = sign
+		localStorage.b = b
 		let result = eval(`${acc} ${sign} ${b}`)
-		if (!(result >= 0 && result == Math.floor(result) && result <= MAX_VALUE))
+		if (!(result >= 0 && result == Math.floor(result)))
 			continue
-		if (localStorage["level"] <= 3 && sign == '*' && (acc > 11 || b > 11)) {
+		if (!isValidExpr(acc, b, result, sign, localStorage.level)) {
 			continue;
 		}
 		if (result == acc || result == 0 || result == 1) {
-			if (localStorage["lastStupid"] < 6) {
+			if (localStorage.lastStupid < 6) {
 				sign = randomSign(acc);
 				continue
 			}
-			localStorage["lastStupid"] = 0
+			localStorage.lastStupid = 0
 		} else {
-			localStorage["lastStupid"]++
+			localStorage.lastStupid++
 		}
 		if (result <= 10) {
-			localStorage["simpleCount"]++
+			localStorage.simpleCount++
 		} else {
-			localStorage["simpleCount"] = 0
+			localStorage.simpleCount = 0
 		}
 		setExpr(acc, sign, b, result)
 		return
